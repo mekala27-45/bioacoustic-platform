@@ -974,7 +974,7 @@ def create_location_map(df):
 st.markdown("""
 <div class="hero-header">
     <h1>BioAcoustic Ecosystem Health Platform</h1>
-    <p>Real-Time Audio Analysis &bull; ML-Powered Species Detection &bull; Conservation Intelligence</p>
+    <p>Acoustic Index Analysis &bull; Simulated Species Detection &bull; Conservation Intelligence</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -994,7 +994,7 @@ with st.sidebar:
     with st.expander("Advanced Settings", expanded=False):
         sample_rate = st.selectbox("Sample Rate (Hz)", [16000, 22050, 44100, 48000], index=1)
         window_size = st.slider("Analysis Window (seconds)", 1, 10, 5)
-        enable_ml = st.checkbox("Enable ML Species Detection", value=True)
+        enable_ml = st.checkbox("Show Simulated Species List", value=True)
         show_technical = st.checkbox("Show Technical Details", value=True)
         show_explanations = st.checkbox("Show Detailed Explanations", value=True)
 
@@ -1017,9 +1017,9 @@ with st.sidebar:
         - Acoustic Evenness Index (AEI)
         - Normalized Difference Soundscape Index (NDSI)
 
-        **ML Pipeline:**
-        CNN-based species classification using spectral pattern matching
-        with prototypical networks for rare species detection.
+        **Species detection:**
+        The species list is simulated. It picks names at random and
+        does not run a trained model.
         """)
 
     st.markdown("---")
@@ -1323,9 +1323,9 @@ if processing_mode == "Single File Analysis":
             if show_explanations:
                 st.markdown("""
                 <div class="info-box">
-                <strong>ML Species Detection:</strong> CNN-based model analyzes spectral patterns
-                to identify species. Detections above 80% confidence are considered reliable.
-                Rare species are flagged for conservation monitoring.
+                <strong>Simulated species list:</strong> these names and confidence values are
+                picked at random for demonstration. No trained model runs in this app, so
+                they say nothing about what is in the recording.
                 </div>
                 """, unsafe_allow_html=True)
 
@@ -1439,7 +1439,7 @@ if processing_mode == "Single File Analysis":
                 fig_conf.update_layout(height=400, template='plotly_white')
                 st.plotly_chart(fig_conf, use_container_width=True)
             else:
-                st.info("Enable 'ML Species Detection' in sidebar settings.")
+                st.info("Enable 'Show Simulated Species List' in sidebar settings.")
 
         # ── TAB 3: ACOUSTIC ANALYSIS ──
         with tab3:
@@ -1699,7 +1699,7 @@ if processing_mode == "Single File Analysis":
                     <li><strong>FFT Computation</strong> - n_fft=2048, hop=512</li>
                     <li><strong>Index Calculation</strong> - ACI, ADI, AEI, NDSI</li>
                     <li><strong>Event Detection</strong> - Amplitude spike analysis</li>
-                    <li><strong>ML Inference</strong> - CNN species classification</li>
+                    <li><strong>Species List</strong> - simulated placeholder, no trained model</li>
                     <li><strong>Quality Assessment</strong> - SNR, dynamic range</li>
                     <li><strong>Habitat Classification</strong> - Rule-based scoring</li>
                     </ol>
@@ -1708,6 +1708,7 @@ if processing_mode == "Single File Analysis":
 
                 with c2:
                     st.markdown("#### ML Model Architecture")
+                    st.caption("This model is not included in or run by this repository.")
                     st.markdown("""
                     <div class="metric-card">
                     <table>
