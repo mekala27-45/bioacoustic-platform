@@ -15,6 +15,15 @@ import os
 from scipy import stats as scipy_stats
 from fpdf import FPDF
 
+from acoustics import (
+    analyze_signal_quality,
+    calculate_biodiversity_indices,
+    calculate_health_score,
+    classify_habitat,
+    detect_audio_format as _detect_audio_format,
+)
+from acoustics import calculate_acoustic_indices as _calculate_acoustic_indices
+
 # Librosa for universal audio format support (WAV, MP3, FLAC, OGG, M4A, MPEG, etc.)
 try:
     import librosa
@@ -315,26 +324,6 @@ if 'current_audio' not in st.session_state:
 # CORE AUDIO PROCESSING FUNCTIONS
 # ──────────────────────────────────────────────────────────────────────────────
 
-def _detect_audio_format(data_bytes):
-    """Infer audio format from magic bytes"""
-    if len(data_bytes) < 4:
-        return "unknown"
-    if data_bytes[:4] == b'RIFF':
-        return "wav"
-    if data_bytes[:4] == b'fLaC':
-        return "flac"
-    if data_bytes[:4] == b'OggS':
-        return "ogg"
-    if data_bytes[:3] == b'ID3':
-        return "mp3"
-    # MP3 frame sync
-    if len(data_bytes) > 1 and data_bytes[0] == 0xFF and (data_bytes[1] & 0xE0) == 0xE0:
-        return "mp3"
-    if data_bytes[4:8] == b'ftyp':
-        return "m4a"
-    return "unknown"
-
-
 def load_real_audio(uploaded_file):
     """Load audio file - supports WAV, MP3, FLAC, OGG, M4A, MPEG via librosa.
 
@@ -415,66 +404,12 @@ def load_real_audio(uploaded_file):
 
 
 def calculate_acoustic_indices(audio_data, sr=22050):
-    """Calculate ACI, ADI, AEI, NDSI with detailed methodology"""
+    """Acoustic indices with the app's fallback values if the input is unusable."""
     try:
-        # ACI - Acoustic Complexity Index
-        frame_length = int(sr * 0.1)
-        frames = [audio_data[i:i+frame_length] for i in range(0, len(audio_data) - frame_length, frame_length)]
-
-        temporal_var = []
-        for frame in frames:
-            if len(frame) > 0:
-                temporal_var.append(np.std(frame))
-
-        aci = np.sum(temporal_var) / len(temporal_var) * 100 if len(temporal_var) > 0 else 850.0
-
-        # ADI - Acoustic Diversity Index (Shannon entropy)
-        spectrum = np.abs(np.fft.fft(audio_data))
-        spectrum_normalized = spectrum / (np.sum(spectrum) + 1e-10)
-        adi = -np.sum(spectrum_normalized * np.log(spectrum_normalized + 1e-10))
-
-        # AEI - Acoustic Evenness Index
-        freq_bins = 10
-        bin_size = len(spectrum) // freq_bins
-        bin_energies = [np.sum(spectrum[i*bin_size:(i+1)*bin_size]) for i in range(freq_bins)]
-        bin_energies = np.array(bin_energies) / (np.sum(bin_energies) + 1e-10)
-        aei = -np.sum(bin_energies * np.log(bin_energies + 1e-10)) / np.log(freq_bins)
-
-        # NDSI - Normalized Difference Soundscape Index
-        freqs = np.fft.fftfreq(len(audio_data), 1/sr)
-        bio_mask = (np.abs(freqs) >= 2000) & (np.abs(freqs) <= 8000)
-        anthro_mask = (np.abs(freqs) >= 1000) & (np.abs(freqs) <= 2000)
-
-        bio_energy = np.sum(spectrum[bio_mask])
-        anthro_energy = np.sum(spectrum[anthro_mask])
-
-        ndsi = (bio_energy - anthro_energy) / (bio_energy + anthro_energy + 1e-10)
-
-        return {
-            'ACI': float(aci),
-            'ADI': float(adi),
-            'AEI': float(aei),
-            'NDSI': float(ndsi)
-        }
+        return _calculate_acoustic_indices(audio_data, sr)
     except Exception as e:
         st.error(f"Error calculating indices: {e}")
         return {'ACI': 850.0, 'ADI': 8.5, 'AEI': 0.998, 'NDSI': 0.35}
-
-
-def calculate_health_score(indices):
-    """Calculate ecosystem health score with detailed breakdown"""
-    base_score = (indices['NDSI'] + 1) * 50
-    aci_bonus = 5 if indices['ACI'] > 850 else 0
-    adi_bonus = 5 if indices['ADI'] > 8.5 else 0
-    aei_bonus = 5 if indices['AEI'] > 0.995 else 0
-
-    total = base_score + aci_bonus + adi_bonus + aei_bonus
-    return max(0, min(100, total)), {
-        'base': base_score,
-        'aci_bonus': aci_bonus,
-        'adi_bonus': adi_bonus,
-        'aei_bonus': aei_bonus
-    }
 
 
 def simulate_species_detection(audio_data, sr=22050):
@@ -526,53 +461,6 @@ def simulate_species_detection(audio_data, sr=22050):
         })
 
     return detected_species
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# NEW FEATURE: SIGNAL QUALITY ANALYSIS
-# ──────────────────────────────────────────────────────────────────────────────
-
-def analyze_signal_quality(audio_data, sr):
-    """Comprehensive signal quality metrics"""
-    rms = np.sqrt(np.mean(audio_data**2))
-    peak = np.max(np.abs(audio_data))
-
-    # SNR estimation (using quietest 10% as noise floor)
-    frame_len = int(sr * 0.05)
-    frame_energies = []
-    for i in range(0, len(audio_data) - frame_len, frame_len):
-        frame_energies.append(np.sqrt(np.mean(audio_data[i:i+frame_len]**2)))
-    frame_energies = np.array(frame_energies)
-
-    noise_floor = np.percentile(frame_energies, 10)
-    signal_level = np.percentile(frame_energies, 90)
-    snr = 20 * np.log10((signal_level + 1e-10) / (noise_floor + 1e-10))
-
-    # Dynamic range
-    dynamic_range = 20 * np.log10((peak + 1e-10) / (noise_floor + 1e-10))
-
-    # Clipping detection
-    clip_threshold = 0.99
-    clipped_samples = np.sum(np.abs(audio_data) > clip_threshold)
-    clip_percentage = (clipped_samples / len(audio_data)) * 100
-
-    # DC offset
-    dc_offset = np.mean(audio_data)
-
-    return {
-        'snr_db': float(snr),
-        'dynamic_range_db': float(dynamic_range),
-        'rms_level': float(rms),
-        'peak_level': float(peak),
-        'crest_factor': float(peak / (rms + 1e-10)),
-        'clipped_samples': int(clipped_samples),
-        'clip_percentage': float(clip_percentage),
-        'dc_offset': float(dc_offset),
-        'noise_floor': float(noise_floor),
-        'quality_rating': 'Excellent' if snr > 20 and clip_percentage < 0.1 else
-                          'Good' if snr > 12 and clip_percentage < 1 else
-                          'Fair' if snr > 6 else 'Poor'
-    }
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -639,96 +527,6 @@ def detect_noise_events(audio_data, sr):
         i += 1
 
     return events
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# NEW FEATURE: ENVIRONMENTAL HABITAT CLASSIFICATION
-# ──────────────────────────────────────────────────────────────────────────────
-
-def classify_habitat(indices):
-    """Classify habitat type based on acoustic index patterns"""
-    aci, adi, aei, ndsi = indices['ACI'], indices['ADI'], indices['AEI'], indices['NDSI']
-
-    scores = {
-        'Dense Forest': 0,
-        'Wetland': 0,
-        'Urban Park': 0,
-        'Grassland': 0,
-        'Coastal': 0
-    }
-
-    # NDSI-based scoring
-    if ndsi > 0.5:
-        scores['Dense Forest'] += 3
-        scores['Wetland'] += 2
-    elif ndsi > 0.1:
-        scores['Grassland'] += 2
-        scores['Coastal'] += 2
-    else:
-        scores['Urban Park'] += 3
-
-    # ACI-based scoring
-    if aci > 900:
-        scores['Dense Forest'] += 2
-        scores['Wetland'] += 2
-    elif aci > 500:
-        scores['Grassland'] += 1
-        scores['Coastal'] += 1
-    else:
-        scores['Urban Park'] += 2
-
-    # ADI-based scoring
-    if adi > 9:
-        scores['Dense Forest'] += 2
-        scores['Wetland'] += 1
-    elif adi > 7:
-        scores['Wetland'] += 2
-        scores['Coastal'] += 1
-
-    # AEI-based scoring
-    if aei > 0.997:
-        scores['Grassland'] += 1
-        scores['Coastal'] += 1
-
-    total = sum(scores.values()) + 1e-10
-    confidences = {k: v/total for k, v in scores.items()}
-    best = max(scores, key=scores.get)
-
-    return best, confidences
-
-
-# ──────────────────────────────────────────────────────────────────────────────
-# NEW FEATURE: BIODIVERSITY INDICES
-# ──────────────────────────────────────────────────────────────────────────────
-
-def calculate_biodiversity_indices(detected_species):
-    """Calculate Shannon-Wiener and Simpson's diversity indices"""
-    if not detected_species:
-        return {'shannon': 0, 'simpson': 0, 'richness': 0, 'evenness': 0}
-
-    n = len(detected_species)
-    confidences = np.array([s['confidence'] for s in detected_species])
-    proportions = confidences / (np.sum(confidences) + 1e-10)
-
-    # Shannon-Wiener H'
-    shannon = -np.sum(proportions * np.log(proportions + 1e-10))
-
-    # Simpson's 1-D
-    simpson = 1 - np.sum(proportions ** 2)
-
-    # Species Richness
-    richness = n
-
-    # Evenness (Pielou's J)
-    max_diversity = np.log(n) if n > 1 else 1
-    evenness = shannon / (max_diversity + 1e-10)
-
-    return {
-        'shannon': float(shannon),
-        'simpson': float(simpson),
-        'richness': richness,
-        'evenness': float(min(evenness, 1.0))
-    }
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -1176,7 +974,7 @@ def create_location_map(df):
 st.markdown("""
 <div class="hero-header">
     <h1>BioAcoustic Ecosystem Health Platform</h1>
-    <p>Real-Time Audio Analysis &bull; ML-Powered Species Detection &bull; Conservation Intelligence</p>
+    <p>Acoustic Index Analysis &bull; Simulated Species Detection &bull; Conservation Intelligence</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -1196,7 +994,7 @@ with st.sidebar:
     with st.expander("Advanced Settings", expanded=False):
         sample_rate = st.selectbox("Sample Rate (Hz)", [16000, 22050, 44100, 48000], index=1)
         window_size = st.slider("Analysis Window (seconds)", 1, 10, 5)
-        enable_ml = st.checkbox("Enable ML Species Detection", value=True)
+        enable_ml = st.checkbox("Show Simulated Species List", value=True)
         show_technical = st.checkbox("Show Technical Details", value=True)
         show_explanations = st.checkbox("Show Detailed Explanations", value=True)
 
@@ -1219,9 +1017,9 @@ with st.sidebar:
         - Acoustic Evenness Index (AEI)
         - Normalized Difference Soundscape Index (NDSI)
 
-        **ML Pipeline:**
-        CNN-based species classification using spectral pattern matching
-        with prototypical networks for rare species detection.
+        **Species detection:**
+        The species list is simulated. It picks names at random and
+        does not run a trained model.
         """)
 
     st.markdown("---")
@@ -1525,9 +1323,9 @@ if processing_mode == "Single File Analysis":
             if show_explanations:
                 st.markdown("""
                 <div class="info-box">
-                <strong>ML Species Detection:</strong> CNN-based model analyzes spectral patterns
-                to identify species. Detections above 80% confidence are considered reliable.
-                Rare species are flagged for conservation monitoring.
+                <strong>Simulated species list:</strong> these names and confidence values are
+                picked at random for demonstration. No trained model runs in this app, so
+                they say nothing about what is in the recording.
                 </div>
                 """, unsafe_allow_html=True)
 
@@ -1641,7 +1439,7 @@ if processing_mode == "Single File Analysis":
                 fig_conf.update_layout(height=400, template='plotly_white')
                 st.plotly_chart(fig_conf, use_container_width=True)
             else:
-                st.info("Enable 'ML Species Detection' in sidebar settings.")
+                st.info("Enable 'Show Simulated Species List' in sidebar settings.")
 
         # ── TAB 3: ACOUSTIC ANALYSIS ──
         with tab3:
@@ -1901,7 +1699,7 @@ if processing_mode == "Single File Analysis":
                     <li><strong>FFT Computation</strong> - n_fft=2048, hop=512</li>
                     <li><strong>Index Calculation</strong> - ACI, ADI, AEI, NDSI</li>
                     <li><strong>Event Detection</strong> - Amplitude spike analysis</li>
-                    <li><strong>ML Inference</strong> - CNN species classification</li>
+                    <li><strong>Species List</strong> - simulated placeholder, no trained model</li>
                     <li><strong>Quality Assessment</strong> - SNR, dynamic range</li>
                     <li><strong>Habitat Classification</strong> - Rule-based scoring</li>
                     </ol>
@@ -1910,6 +1708,7 @@ if processing_mode == "Single File Analysis":
 
                 with c2:
                     st.markdown("#### ML Model Architecture")
+                    st.caption("This model is not included in or run by this repository.")
                     st.markdown("""
                     <div class="metric-card">
                     <table>
