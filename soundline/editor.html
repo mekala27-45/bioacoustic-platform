@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; worker-src blob:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Soundline · Field audio editor</title>
+<link rel="icon" href="data:,">
+<style>/* STYLE */</style>
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="36" height="32" viewBox="0 0 36 32" aria-hidden="true">
+    <path stroke="currentColor" stroke-width="3.5" stroke-linecap="round" d="M3 19v-6m6 11V8m6 22V2m6 23V7m6 14V11m6 7v-4"/></svg>Soundline</div>
+  <span class="eyebrow">Field audio editor</span>
+  <div class="tools">
+    <button id="guide">Help</button><button id="demo">Demo</button>
+    <button id="resume">Load review</button><button id="save" class="light">Save review</button>
+  </div>
+</header>
+<main>
+  <div class="filebar">
+    <div class="meta"><h1 id="title">Opening demo…</h1><span id="format"></span></div>
+    <button id="open"><svg viewBox="0 0 24 24"><path d="M2 19V5h7l3 3h10v11Zm0 0 4-8h16"/></svg>Open WAV</button>
+    <input id="wav" type="file" accept=".wav" hidden>
+    <input id="json" type="file" accept=".json" hidden>
+  </div>
+  <div id="error" role="alert"></div>
+  <div class="deck">
+    <div class="transport">
+      <div class="buttons">
+        <button id="prev" aria-label="Previous event" title="Previous event (J)"><svg viewBox="0 0 24 24"><path d="M5 5v14m14-13L9 12l10 6Z"/></svg></button>
+        <button id="play" class="light" aria-label="Play region" title="Play or stop (Space)">
+          <svg viewBox="0 0 24 24"><path fill="currentColor" stroke="none" id="symbol" d="M6 3v18l15-9Z"/></svg>
+        </button>
+        <button id="next" aria-label="Next event" title="Next event (K)"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 6l10 6-10 6Z"/></svg></button>
+        <button id="loop" aria-pressed="false" title="Repeat playback"><svg viewBox="0 0 24 24"><path d="m15 2 4 4-4 4M19 6H7q-4 0-4 6m6 10-4-4 4-4m-4 4h12q4 0 4-6"/></svg>Loop</button>
+        <button id="all">Play full</button>
+      </div>
+      <div class="time"><span id="clock">00:00.000</span> <span id="duration"></span></div>
+      <div class="buttons zoom">
+        <button id="minus" aria-label="Zoom out">−</button><button id="fit" title="Show entire recording">1×</button>
+        <button id="plus" aria-label="Zoom in">+</button>
+      </div>
+    </div>
+    <div id="plot">
+      <canvas id="surface" role="img" aria-label="Waveform and frequency spectrogram. Use the event buttons or time fields below to edit."></canvas>
+      <div id="mark" hidden><b id="badge"></b></div><div id="cursor"></div>
+    </div>
+    <div class="scale">
+      <span id="details"></span>
+      <label for="pan">Pan</label><input type="range" id="pan" min="0" max="0" value="0" disabled>
+      <span class="legend">−90 <i></i> 0 dB</span>
+    </div>
+  </div>
+  <div class="section">
+    <h2>Events <span id="count"></span></h2><span id="progress"></span>
+    <div class="buttons">
+      <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button><button id="redo" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+    </div>
+  </div>
+  <nav id="rail" aria-label="Audio events"></nav>
+  <div class="edit">
+    <div class="selection"><div class="eyebrow" id="which">New region</div><strong id="span"></strong></div>
+    <label>Start (s)<input type="number" min="0" step="any" id="start"></label>
+    <label>End (s)<input type="number" min="0" step="any" id="end"></label>
+    <label class="note">Note<input type="text" id="note" maxlength="100" placeholder="e.g. two rising tones"></label>
+    <div class="buttons decisions"><button id="skip">Skip <kbd>S</kbd></button><button class="light" id="keep">✓ Keep <kbd>A</kbd></button></div>
+  </div>
+  <div class="lower">
+    <div class="buttons"><button id="add">＋ Add region</button><button id="split">Split</button></div>
+    <span id="message" role="status" aria-live="polite">Analyzing audio…</span>
+    <div class="buttons"><button id="clip">Clip WAV</button><button id="export">Export kept CSV</button></div>
+  </div>
+</main>
+<dialog id="cut" aria-labelledby="cutTitle">
+  <h2 id="cutTitle">Split event</h2>
+  <p>Adjust the suggested cut near the quietest part of the middle 60%. Both parts will need review.</p>
+  <label>Cut time in seconds <input type="number" step="any" id="cutTime"></label>
+  <p id="cutError" role="alert"></p>
+  <div class="buttons"><button id="cancel">Cancel</button><button id="applyCut" class="light">Split here</button></div>
+</dialog>
+<dialog id="help" aria-labelledby="how">
+  <h2 id="how">Working with Soundline</h2>
+  <p>Open a 16-bit PCM WAV file, mono or stereo, 8 to 48 kHz, up to 60 seconds and 12 MiB. Audio stays in this browser tab.</p>
+  <p>Choose a numbered region. Use J and K to move, Space to listen, A to keep, S to skip. Play full starts at zero. Loop repeats the chosen playback.</p>
+  <p>Drag across the plot to mark a new sound. Click near an edge of the highlighted region and drag to trim it. Or use Add region and edit the start and end times. Press Enter or leave a field to apply it.</p>
+  <p>Adjusting a boundary returns that region to pending review. Use Ctrl or ⌘ with Z to undo and add Shift to redo. Zoom follows the selected sound. Use Pan to move through the recording.</p>
+  <p>Clip WAV includes every original channel. CSV includes kept regions only. Save review stores all notes and decisions. Reopen the original file or demo before loading its JSON. Closing the tab discards unsaved work.</p>
+  <p>The brighter color at each frequency shows the stronger channel. Candidates come from changes in band energy and require listening. No species identification.</p>
+  <button class="light" id="closeHelp">Back to editor</button>
+</dialog>
+<script>/* SCRIPT */</script>
+</body></html>

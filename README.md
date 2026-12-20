@@ -4,7 +4,11 @@
 
 A Streamlit app that turns environmental sound recordings into standard acoustic indices (ACI, ADI, AEI, NDSI), a 0 to 100 ecosystem health score, signal quality checks and a rule-based habitat guess.
 
-## What it does
+## Review individual sounds
+
+[Soundline](soundline/README.md) is a separate offline editor for marking time intervals by ear. Choose Soundline in the Streamlit navigation to download the editor, or run `python soundline/build.py` and open `Soundline.html`. The built-in exercise contains nine synthetic sounds. Try splitting one, undo the cut and export a reviewed clip.
+
+## What the Streamlit analyzer does
 
 The sidebar has four modes.
 
